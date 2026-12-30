@@ -19,6 +19,7 @@ CHAR_UUID: Final = "44df0f65-5724-4b6f-a95b-5e4379ebac2a"
 
 CONF_ACCESS_KEY: Final = "access_key"
 CONF_TEMPERATURE_SENSOR: Final = "temperature_sensor"
+CONF_FALLBACK_TEMPERATURE_SENSOR: Final = "fallback_temperature_sensor"
 
 DEFAULT_TITLE: Final = "Neil climatizador"
 LOCAL_NAME_MARK: Final = "MAXICLIMA"

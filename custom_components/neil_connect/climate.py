@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any, override
 
 from homeassistant.components.climate import (
@@ -29,8 +30,13 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .const import CONF_TEMPERATURE_SENSOR, SPEED_MAX
+from .const import (
+    CONF_FALLBACK_TEMPERATURE_SENSOR,
+    CONF_TEMPERATURE_SENSOR,
+    SPEED_MAX,
+)
 from .coordinator import NeilConfigEntry, NeilCoordinator, NeilEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +62,7 @@ _ON_BELOW_C = 0.5
 _OFF_BELOW_C = 1.0
 _ON_BELOW_F = 1.0
 _OFF_BELOW_F = 2.0
+_UNITS = (UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT)
 
 
 async def async_setup_entry(
@@ -90,13 +97,17 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
         self._thermostat_job: asyncio.Task[None] | None = None
         self._thermostat_pending = False
         self._sensor_live = False
+        # With a fallback, both readings use the Home Assistant unit.
+        self._fixed_unit: str | None = None
 
     @override
     async def async_added_to_hass(self) -> None:
         """Restore the setpoint and follow the room sensor."""
         await super().async_added_to_hass()
-        entity_id = self._temperature_entity_id()
-        if entity_id is not None:
+        entity_ids = self._temperature_entity_ids()
+        if entity_ids:
+            if len(entity_ids) > 1:
+                self._fixed_unit = str(self.hass.config.units.temperature_unit)
             await self._async_restore_thermostat()
             self._sensor_live = self._thermostat_available
             if self._sensor_live:
@@ -108,7 +119,7 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
                     )
             self.async_on_remove(
                 async_track_state_change_event(
-                    self.hass, [entity_id], self._async_temperature_changed
+                    self.hass, entity_ids, self._async_temperature_changed
                 )
             )
             self._schedule_thermostat()
@@ -131,8 +142,16 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
             self._target_temperature = self._default_target()
 
     @callback
-    def _async_temperature_changed(self, _event: Event) -> None:
+    def _async_temperature_changed(self, event: Event) -> None:
         """Room sensor moved. A dead sensor hides the target."""
+        primary = self._temperature_entity_id()
+        if (
+            primary is not None
+            and event.data["entity_id"] != primary
+            and self._sensor_reading(primary) is not None
+        ):
+            # The fallback moved while the main sensor is in use.
+            return
         live = self._thermostat_available
         if live and not self._sensor_live:
             self._requested_mode = self._mode_from_device()
@@ -217,28 +236,58 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
             return None
         return str(entity_id)
 
-    def _room_temperature(self) -> float | None:
-        """Read the external sensor. Nothing here is written to the device."""
-        entity_id = self._temperature_entity_id()
-        if entity_id is None:
-            return None
+    def _temperature_entity_ids(self) -> list[str]:
+        """Return the main sensor, then the fallback when one is selected."""
+        primary = self._temperature_entity_id()
+        if primary is None:
+            return []
+        fallback = self.coordinator.config_entry.options.get(
+            CONF_FALLBACK_TEMPERATURE_SENSOR
+        )
+        if not fallback or str(fallback) == primary:
+            return [primary]
+        return [primary, str(fallback)]
+
+    def _sensor_reading(self, entity_id: str) -> float | None:
+        """Numeric reading of one sensor, in that sensor's unit."""
         state = self.hass.states.get(entity_id)
         if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return None
         try:
-            return float(state.state)
+            value = float(state.state)
         except ValueError:
             return None
+        return value if math.isfinite(value) else None
+
+    def _sensor_unit(self, entity_id: str) -> str | None:
+        """Unit one sensor reports, if it is °C or °F."""
+        state = self.hass.states.get(entity_id)
+        if state is not None:
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+            if unit in _UNITS:
+                return str(unit)
+        return None
+
+    def _room_temperature(self) -> float | None:
+        """Read the external sensor. Nothing here is written to the device."""
+        for entity_id in self._temperature_entity_ids():
+            value = self._sensor_reading(entity_id)
+            if value is None:
+                continue
+            if self._fixed_unit is not None:
+                unit = self._sensor_unit(entity_id)
+                if unit is not None and unit != self._fixed_unit:
+                    return TemperatureConverter.convert(value, unit, self._fixed_unit)
+            return value
+        return None
 
     def _room_temperature_unit(self) -> str:
         """Use the sensor unit so Home Assistant can convert it."""
+        if self._fixed_unit is not None:
+            return self._fixed_unit
         entity_id = self._temperature_entity_id()
-        if entity_id is not None:
-            state = self.hass.states.get(entity_id)
-            if state is not None:
-                unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-                if unit in (UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT):
-                    return str(unit)
+        if entity_id is not None and (unit := self._sensor_unit(entity_id)):
+            return unit
         return UnitOfTemperature.CELSIUS
 
     def _uses_fahrenheit(self) -> bool:
