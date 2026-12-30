@@ -18,23 +18,31 @@
       "cannot_connect": "Could not connect to the climatizador. It may be out of range, or another phone may still be connected.",
       "pairing_failed": "The remote must be in pair mode (hold + and \u2212 for 5 seconds while off). Another phone may still be connected."
     },
-    "options": {
-      "step": {
-        "init": {
-          "title": "Neil Connect",
-          "description": "Optional. The climatizador has no temperature probe. With a sensor, the climate card shows that temperature and a target, and Cool cycles the pump to hold it. Clear the sensor to hide the target.",
-          "data": {
-            "temperature_sensor": "Room temperature"
-          }
-        }
-      }
-    },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured%]",
       "already_in_progress": "[%key:common::config_flow::abort::already_in_progress%]",
       "no_devices_found": "No MAXICLIMA devices found. Put the remote in pair mode and disconnect the official app.",
       "cannot_connect": "Could not connect to the climatizador. It may be out of range, or another phone may still be connected.",
       "pairing_failed": "The remote must be in pair mode (hold + and \u2212 for 5 seconds while off). Another phone may still be connected."
+    }
+  },
+  "options": {
+    "error": {
+      "fallback_without_sensor": "Select a room temperature sensor first, or clear the fallback.",
+      "fallback_same_sensor": "The fallback must be a different sensor."
+    },
+    "step": {
+      "init": {
+        "title": "Neil Connect",
+        "description": "Optional. The climatizador has no temperature probe. With a sensor, the climate card shows that temperature and a target, and Cool cycles the pump to hold it. Clear both sensors to hide the target.",
+        "data": {
+          "temperature_sensor": "Room temperature",
+          "fallback_temperature_sensor": "Fallback room temperature"
+        },
+        "data_description": {
+          "fallback_temperature_sensor": "Used while the room temperature sensor is unavailable or has no reading."
+        }
+      }
     }
   },
   "entity": {

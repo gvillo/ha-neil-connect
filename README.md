@@ -86,7 +86,9 @@ The card then shows the sensor in the middle and a target dial. The dial starts 
 - **Fan only** and **Off** do not cycle the pump.
 - At the minimum target, 16 °C (61 °F), the pump is not cycled. **Cool** turns the fan and the pump on and leaves them. The **Cooling** switch then holds, on or off, until the target is raised.
 
-If that sensor is unavailable, the card behaves as if no sensor were selected: no current temperature, no target, and **Cool** just turns the fan and the pump on. The saved target comes back when the sensor reports again. If the room never falls to 1 °C below the target, which is normal for evaporative cooling, the pump stays on.
+**Fallback room temperature**, in the same **Configure** dialog, is an optional second sensor. It takes over while the main sensor is unavailable, unknown, or has no numeric reading, and the target and the mode carry on. As soon as the main sensor reports again, it is used again. With a fallback set, both readings are converted to the Home Assistant temperature unit.
+
+If the sensor is unavailable and there is no working fallback, the card behaves as if no sensor were selected: no current temperature, no target, and **Cool** just turns the fan and the pump on. The saved target comes back when the sensor reports again. If the room never falls to 1 °C below the target, which is normal for evaporative cooling, the pump stays on.
 
 Selecting **Cool** does not resume by itself. A restart reads the fan and the pump from the unit and keeps the target. If the fan is off, the mode is **Off**. Select **Cool** again to run.
 

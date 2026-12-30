@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 
 from .const import (
     CONF_ACCESS_KEY,
+    CONF_FALLBACK_TEMPERATURE_SENSOR,
     CONF_TEMPERATURE_SENSOR,
     DEFAULT_TITLE,
     DOMAIN,
@@ -178,29 +179,43 @@ class NeilConnectOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the temperature sensor selector."""
+        """Show the temperature sensor selectors."""
+        errors: dict[str, str] = {}
+        suggested = dict(self.config_entry.options)
         if user_input is not None:
+            suggested = user_input
             options = dict(self.config_entry.options)
             sensor = user_input.get(CONF_TEMPERATURE_SENSOR) or None
-            if sensor:
-                options[CONF_TEMPERATURE_SENSOR] = sensor
+            fallback = user_input.get(CONF_FALLBACK_TEMPERATURE_SENSOR) or None
+            if fallback and not sensor:
+                errors[CONF_FALLBACK_TEMPERATURE_SENSOR] = "fallback_without_sensor"
+            elif fallback and fallback == sensor:
+                errors[CONF_FALLBACK_TEMPERATURE_SENSOR] = "fallback_same_sensor"
             else:
-                options.pop(CONF_TEMPERATURE_SENSOR, None)
-            return self.async_create_entry(data=options)
+                for key, value in (
+                    (CONF_TEMPERATURE_SENSOR, sensor),
+                    (CONF_FALLBACK_TEMPERATURE_SENSOR, fallback),
+                ):
+                    if value:
+                        options[key] = value
+                    else:
+                        options.pop(key, None)
+                return self.async_create_entry(data=options)
 
+        selector = EntitySelector(
+            EntitySelectorConfig(
+                domain="sensor",
+                device_class="temperature",
+            )
+        )
         schema = probatio.Schema(
             {
-                probatio.Optional(CONF_TEMPERATURE_SENSOR): EntitySelector(
-                    EntitySelectorConfig(
-                        domain="sensor",
-                        device_class="temperature",
-                    )
-                )
+                probatio.Optional(CONF_TEMPERATURE_SENSOR): selector,
+                probatio.Optional(CONF_FALLBACK_TEMPERATURE_SENSOR): selector,
             }
         )
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                schema, dict(self.config_entry.options)
-            ),
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors=errors,
         )
