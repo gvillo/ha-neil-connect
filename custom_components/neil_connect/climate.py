@@ -243,7 +243,7 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
 
     def _uses_fahrenheit(self) -> bool:
         """The sensor reports Fahrenheit."""
-        return self.temperature_unit == UnitOfTemperature.FAHRENHEIT
+        return self._room_temperature_unit() == UnitOfTemperature.FAHRENHEIT
 
     def _default_target(self) -> float:
         """Starting setpoint before the user picks one."""
@@ -299,6 +299,7 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
             return _BASE_FEATURES | ClimateEntityFeature.TARGET_TEMPERATURE
         return _BASE_FEATURES
 
+    # The legacy (non-native_) temperature properties exist only for HA 2026.10.
     @property
     @override
     def current_temperature(self) -> float | None:
@@ -350,6 +351,12 @@ class NeilClimate(NeilEntity, ClimateEntity, RestoreEntity):
     @property
     @override
     def target_temperature(self) -> float | None:
+        """Local setpoint. None hides it when no sensor is configured."""
+        return self.native_target_temperature
+
+    @property
+    @override
+    def native_target_temperature(self) -> float | None:
         """Local setpoint. None hides it when no sensor is configured."""
         if not self._thermostat_available:
             return None
